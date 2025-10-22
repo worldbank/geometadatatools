@@ -1,0 +1,50 @@
+city_of_york_allotments.geojson:  
+  url: "https://opendata.arcgis.com/datasets/176cf21ae385401a808324d5e4c1c79f_26.geojson"
+  date_accessed: "2025-10-17"
+  license: "Open Government Licence v2.0 (United Kingdom)"
+  license_url: "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/2/"
+  attribution: "City of York Council - Business Intelligence Hub"
+
+companies_in_calderdale.geojson:
+  url: "https://dataworks.calderdale.gov.uk/download/emg4m/rvt/companies-oct-2025.geojson"
+  date_accessed: "2025-10-17"
+  license: "Open Government Licence v3 (United Kingdom)"
+  license_url: "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+  attribution: "Calderdale Council"
+
+small_tiff_sample.tif:
+  url: "https://data.worldpop.org/GIS/Development_and_health_indicators/VaxPop/Afghanistan/DTP/AFG_mean_pred_DTP1_perc.tif"
+  date_accessed: "2025-10-17"
+  license: "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+  license_url: "https://creativecommons.org/licenses/by/4.0/"
+  attribution: "WorldPop (www.worldpop.org – School of ) - Funded by The Bill and Melinda Gates Foundation (OPP1094793)."
+
+big_tiff_sample.tif:
+  url: "https://data.openei.org/files/8319/solar_reference_access_percent_included.tif"
+  date_accessed: "2025-10-17"
+  license: "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+  license_url: "https://creativecommons.org/licenses/by/4.0/"
+  attribution: "National Renewable Energy Laboratory"
+
+KML_Samples.kml:
+  url: "https://developers.google.com/static/kml/documentation/KML_Samples.kml"
+  date_accessed: "2025-10-17"
+  license: "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+  license_url: "https://creativecommons.org/licenses/by/4.0/"
+  attribution: "Google Inc."
+
+example_geopackage.gpkg:
+  url: "https://github.com/ngageoint/GeoPackage/raw/refs/heads/master/docs/examples/java/example.gpkg"
+  date_accessed: "2025-10-17"
+  license: "MIT License"
+  license_url: "https://opensource.org/license/mit/"
+  attribution: "National Geospatial-Intelligence Agency (NGA)"
+
+example_shape_file:
+  url: ""
+  data_accessed: "2025-10-17"
+  license: "Creative Commons Attribution 4.0 International (CC BY 4.0)"
+  license_url: "https://creativecommons.org/licenses/by/4.0/"
+  attribution: "World Bank Group - DEC - GOST"
+  source: "https://datacatalogfiles.worldbank.org/ddh-published/0039346/1/DR0048851/shirebasin.zip"
+  note: "This is a shapefile contained within a zip file. The zip file must be downloaded and extracted to obtain the shapefile. Geometadatatools does not support directly passing zip files."
