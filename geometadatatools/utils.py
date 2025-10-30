@@ -3,9 +3,7 @@ from functools import wraps
 
 
 def catch_exceptions_as_warnings(func):
-    """
-    A decorator that catches exceptions, issues them as warnings with the function name,
-    and returns an empty dictionary if an exception occurs.
+    """A decorator to catches exceptions, raise them as warnings, returning an empty dictionary if an exception occurs.
 
     Args:
         func (callable): The function to decorate.

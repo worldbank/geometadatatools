@@ -41,9 +41,7 @@ non_supported_types = [
 
 
 def pytest_generate_tests(metafunc):
-    """
-    Dynamically generate test parameters after setup.
-    """
+    """Dynamically generate test parameters after setup."""
     if "filename" in metafunc.fixturenames:
         # Ensure test files are downloaded
         setup_test_files()

@@ -10,8 +10,7 @@ from .utils import catch_exceptions_as_warnings
 
 
 def geohash_calculator(bounding_box: dict[str, float]) -> str:
-    """ "
-    Generate a geohash for a given bounding box.
+    """Generate a geohash for a given bounding box.
 
     Args:
         bounding_box (dict): A dictionary containing the bounding box coordinates with keys 'xmin', 'ymin', 'xmax', 'ymax'.
@@ -26,8 +25,7 @@ def geohash_calculator(bounding_box: dict[str, float]) -> str:
 
 
 def file_level_vector_bounding_box_in_wgs84(file_path: str) -> dict:
-    """
-    Get the bounding box for a whole vector file, ensuring it encompasses all layers.
+    """Get the bounding box for a whole vector file, ensuring it encompasses all layers.
 
     Args:
         file_path (str): Path to the vector file.
@@ -68,14 +66,16 @@ def file_level_vector_bounding_box_in_wgs84(file_path: str) -> dict:
 
 
 def file_level_raster_bounding_box_in_wgs84(raster_file: str) -> dict:
-    """
-    Get the bounding box of a raster file projected into WGS 84 (EPSG:4326).
+    """Get the bounding box of a raster file projected into WGS 84 (EPSG:4326).
 
     Args:
         raster_file (str): Path to the raster file.
 
     Returns:
         dict: A dictionary containing the bounding box in WGS 84 with keys 'xmin', 'ymin', 'xmax', 'ymax'.
+
+    Raises:
+        ValueError: If the raster file cannot be opened.
     """
     # Open the raster file
     dataset = gdal.Open(raster_file)
@@ -122,8 +122,7 @@ def file_level_raster_bounding_box_in_wgs84(raster_file: str) -> dict:
 
 
 def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
-    """
-    Project the bounding box of a GeoDataFrame to WGS 84 (EPSG:4326).
+    """Project the bounding box of a GeoDataFrame to WGS 84 (EPSG:4326).
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame to calculate and project the bounding box for.
@@ -157,15 +156,17 @@ def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
 
 
 def file_level_bounding_box_in_wgs84(file_path: str, file_type: str) -> dict:
-    """
-    Get the bounding box for a whole file, ensuring it encompasses all layers.
+    """Get the bounding box for a whole file, ensuring it encompasses all layers.
 
     Args:
         file_path (str): Path to the vector file.
-        type (str): Type of the file ('vector' or 'raster').
+        file_type (str): Type of the file ('vector' or 'raster').
 
     Returns:
         dict: A dictionary containing the bounding box in WGS 84 with keys 'xmin', 'ymin', 'xmax', 'ymax'.
+
+    Raises:
+        ValueError: If the file type is unsupported.
     """
     if file_type == "vector":
         bounds = file_level_vector_bounding_box_in_wgs84(file_path)
@@ -179,8 +180,7 @@ def file_level_bounding_box_in_wgs84(file_path: str, file_type: str) -> dict:
 
 
 def bounds_to_geoelement(bounds: dict[str, float]) -> dict:
-    """
-    Convert bounding box coordinates to a GeographicElementItem.
+    """Convert bounding box coordinates to a GeographicElementItem.
 
     Args:
         bounds (dict): A dictionary containing the bounding box coordinates with keys 'xmin', 'ymin', 'xmax', 'ymax'.
@@ -201,8 +201,7 @@ def bounds_to_geoelement(bounds: dict[str, float]) -> dict:
 
 @catch_exceptions_as_warnings
 def layer_level_geographic_element_in_wgs84_from_gdf(gdf: gpd.GeoDataFrame) -> dict:
-    """
-    Creates a GeographicElementItem (geographicBoundingBox and geohash) over the whole GeoDataFrame.
+    """Creates a GeographicElementItem (geographicBoundingBox and geohash) over the whole GeoDataFrame.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame to create the GeographicElementItem for.

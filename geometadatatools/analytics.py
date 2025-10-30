@@ -9,17 +9,13 @@ from osgeo import gdal
 
 from .geospatial_schema_elements import layer_level_geographic_element_in_wgs84_from_gdf
 
-# from .utils import catch_exceptions_as_warnings
-
 
 def _is_categorical(gdf, col) -> bool:
-    """
-    Determines if a column is categorical based on the proportion of unique values.
+    """Determines if a column is categorical based on the proportion of unique values.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame containing the column.
         col (str): The name of the column to check.
-        threshold (float): The maximum proportion of unique values to consider the column categorical.
 
     Returns:
         bool: True if the column is categorical, False otherwise.
@@ -28,24 +24,9 @@ def _is_categorical(gdf, col) -> bool:
     non_null_count = gdf[col].notna().sum()
     return bool(unique_count <= 100 and unique_count < non_null_count)
 
-    # # Avoid division by zero
-    # if unique_count == 0:
-    #     return False
-    # elif non_null_count <= 400:
-    #     return unique_count <= 20 and unique_count < non_null_count
-    # else:
 
-    #     # Calculate the proportion of unique values
-    #     proportion_unique = unique_count / non_null_count
-
-    #     # Check if the proportion is below the threshold
-    #     return proportion_unique <= 0.05
-
-
-# @catch_exceptions_as_warnings
 def _summarize_column(gdf, col, categorical_allow_list: list[str], categorical_deny_list: list[str]) -> dict:
-    """
-    Summarizes a column in a GeoDataFrame.
+    """Summarizes a column in a GeoDataFrame.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame containing the column to summarize.
@@ -93,10 +74,8 @@ def _summarize_column(gdf, col, categorical_allow_list: list[str], categorical_d
     return sub_analysis
 
 
-# @catch_exceptions_as_warnings
 def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
-    """
-    Summarize a specific band of a GDAL dataset.
+    """Summarize a specific band of a GDAL dataset.
 
     Args:
         dataset (gdal.Dataset): GDAL dataset object.
@@ -117,7 +96,7 @@ def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
     if band_stats is None:
         warnings.warn(f"Band {band_index} has no statistics.", UserWarning, stacklevel=2)
         band_stats = [None, None, None, None]
-    band_dict = dict(zip(["min", "max", "mean", "std_dev"], band.GetStatistics(0, 1)))
+    band_dict = dict(zip(["min", "max", "mean", "std_dev"], band.GetStatistics(0, 1), strict=True))
 
     return {
         "band_index": band_index,
@@ -129,10 +108,8 @@ def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
     }
 
 
-# @catch_exceptions_as_warnings
 def get_file_size(filepath: str | Path) -> dict:
-    """
-    Function to get the file size in a human readable format.
+    """Function to get the file size in a human readable format.
 
     Parameters:
     filepath (str): Path to the file.
@@ -150,17 +127,18 @@ def get_file_size(filepath: str | Path) -> dict:
     return {"size": file_size / (1024 * 1024 * 1024), "unit": "GB"}
 
 
-# @catch_exceptions_as_warnings
 def get_file_analytics(filepath: str | Path) -> dict:
-    """
-    Function to get the file analytics of a file.
+    """Function to get the file analytics of a file.
+
     Args:
         filepath (str): Path to the file.
-        file_type (str): Type of the file. Can be 'raster' or 'vector'.
+
     Returns:
         dict: Dictionary with the file analytics.
-    """
 
+    Raises:
+        FileNotFoundError: If the file does not exist.
+    """
     # assert file_type in ["raster", "vector"], "file_type must be either 'raster' or 'vector'"
     if isinstance(filepath, str):
         filepath = Path(filepath)
@@ -181,14 +159,12 @@ def get_file_analytics(filepath: str | Path) -> dict:
     return return_dict
 
 
-# @catch_exceptions_as_warnings
 def layer_stats(d: gpd.GeoDataFrame | gdal.Band, file_type: str) -> dict:
-    """
-    Function to get the top level statistics of a GeoDataFrame.
+    """Function to get the top level statistics of a GeoDataFrame.
 
     Args:
-        gdf (GeoDataFrame): The GeoDataFrame to analyze.
-        type (str): The type of the file. Can be 'vector' or 'raster'.
+        d (GeoDataFrame|gdal.Band): The GeoDataFrame or GDAL Band to analyze.
+        file_type (str): The type of the file. Can be 'vector' or 'raster'.
 
     Returns:
         dict: A dictionary containing the top level statistics.
@@ -212,10 +188,8 @@ def layer_stats(d: gpd.GeoDataFrame | gdal.Band, file_type: str) -> dict:
     return {"rows": d.RasterYSize, "columns": d.RasterXSize}
 
 
-# @catch_exceptions_as_warnings
 def file_level_raster_stats(dataset: gdal.Dataset) -> dict:
-    """
-    Get top-level statistics of a GDAL dataset.
+    """Get top-level statistics of a GDAL dataset.
 
     Args:
         dataset (gdal.Dataset): GDAL dataset object.
@@ -246,8 +220,7 @@ def file_level_raster_stats(dataset: gdal.Dataset) -> dict:
 def get_gdf_analytics(
     gdf: gpd.GeoDataFrame, categorical_allow_list: list[str], categorical_deny_list: list[str]
 ) -> dict:
-    """
-    Analyzes the variables in a GeoDataFrame.
+    """Analyzes the variables in a GeoDataFrame.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame to analyze.
@@ -274,8 +247,7 @@ def get_gdf_analytics(
 
 
 def get_raster_analytics(dataset: gdal.Dataset, layer_name_or_band_index: str | int) -> dict:
-    """
-    Analyzes the variables in a raster dataset.
+    """Analyzes the variables in a raster dataset.
 
     Args:
         dataset (gdal.Dataset): The raster dataset to analyze.
