@@ -6,10 +6,23 @@ repos:
         exclude: package.lock.json
         args: ["--exclude-lines", "\\s*\"image/png\": \".+\""]
 
+  # Ruff for linting and formatting
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.2  # Use the latest version
+    rev: v0.14.2  # Use the latest stable release
     hooks:
-      - id: ruff
-        args: ["check", "--select", "I,F,B,A,C4,ICN,LOG,G,PIE,RET,SIM,TD,PD,PLW,NPY,DOC,UP", "--ignore", "TD003,PD901,UP006,UP035", "--fix"]
+      - id: ruff-check
+        args: [--fix]  # Automatically fix issues where possible
       - id: ruff-format
-        args: ["--line-length", "120"]
+  
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: no-commit-to-branch
+        args: ['--branch', 'main']
+      - id: check-case-conflict
+      - id: check-yaml
+      - id: check-toml
+      - id: check-json
+      - id: check-added-large-files
+        args: ['--maxkb=3072']  # 3 MB
+      - id: detect-private-key

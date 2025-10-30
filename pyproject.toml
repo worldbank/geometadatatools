@@ -22,3 +22,22 @@ dev = [
     "pytest>=8.3.5",
     "ruff>=0.11.3",
 ]
+
+[tool.ruff]
+# Global settings
+line-length = 120
+
+[tool.ruff.lint]
+# Select rule codes (E = pycodestyle, F = pyflakes, etc.)
+select = ["E", "F", "I", "N", "D", "B", "A", "C4", "ICN" ,"LOG", "G", "PIE", "RET", "SIM", "TD", "PD", "PLW", "NPY", "DOC", "UP"]
+ignore = ["E501", "D100", "D104", "TD003", "PD901", "UP006", "UP035"]  # Ignore line length; Ruff-format will handle it
+per-file-ignores = {"tests/**/*.py" = ["D103", "D100"]}  # Ignore missing docstring warnings in test files
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
