@@ -28,23 +28,6 @@ __all__ = [
 ]
 
 
-# @catch_exceptions_as_warnings
-# def gdf_to_dict(gdf: gpd.GeoDataFrame) -> dict:
-#     """
-#     Converts a GeoDataFrame to a dictionary representation.
-#     Args:
-#         gdf (gpd.GeoDataFrame): The GeoDataFrame to be converted.
-#     Returns:
-#         dict: A dictionary representation of the GeoDataFrame.
-#     """
-#     copying = gdf.copy(deep=True)
-#     with warnings.catch_warnings():
-#         warnings.simplefilter("ignore", UserWarning)
-#         if 'geometry' in copying.columns:
-#             copying["geometry"] = gdf.geometry.apply(lambda geom: geom.__geo_interface__ if geom else None)
-#         return copying.to_json()
-
-
 @catch_exceptions_as_warnings
 def _get_crs_from_gdf(gdf: gpd.GeoDataFrame) -> dict:
     """Returns the coordinate reference system (CRS) of a GeoDataFrame.
@@ -129,7 +112,6 @@ def read_and_enrich(
     dataset = file_to_gdal(filepath)
     projection = _get_projection_from_raster(dataset)
     analytics = get_raster_analytics(dataset, layer_name_or_band_index)
-
     return {
         "projection": projection,
         "analytics": analytics,
@@ -256,6 +238,4 @@ def total_bounding_box_in_wgs84(filename: str | Path) -> dict:
         dict: A dictionary containing the bounding box in WGS 84 with keys 'xmin', 'ymin', 'xmax', 'ymax'.
     """
     file_type = _get_vector_or_raster(filename)
-    if file_type == "vector":
-        return file_level_bounding_box_in_wgs84(filename, "vector")
-    return file_level_bounding_box_in_wgs84(filename, "raster")
+    return file_level_bounding_box_in_wgs84(filename, file_type)

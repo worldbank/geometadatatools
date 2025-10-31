@@ -3,10 +3,10 @@ import warnings
 import fiona
 import geopandas as gpd
 import pygeohash
-from osgeo import gdal, osr
+from osgeo import gdal
 from shapely.geometry import box
 
-from .utils import catch_exceptions_as_warnings
+from .utils import catch_exceptions_as_warnings, get_coord_transformation_to_wgs84
 
 
 def geohash_calculator(bounding_box: dict[str, float]) -> str:
@@ -85,18 +85,7 @@ def file_level_raster_bounding_box_in_wgs84(raster_file: str) -> dict:
     try:
         # Get the geotransform and projection
         geotransform = dataset.GetGeoTransform()
-        projection = dataset.GetProjection()
-
-        # Get the spatial reference of the raster
-        source_srs = osr.SpatialReference()
-        source_srs.ImportFromWkt(projection)
-
-        # Define the target spatial reference (WGS 84)
-        target_srs = osr.SpatialReference()
-        target_srs.ImportFromEPSG(4326)
-
-        # Create a coordinate transformation
-        transform = osr.CoordinateTransformation(source_srs, target_srs)
+        transform = get_coord_transformation_to_wgs84(dataset)
     except RuntimeError:
         return {}
 
