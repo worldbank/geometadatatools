@@ -9,11 +9,11 @@ from osgeo import gdal
 
 
 def mif_to_gpd(filepath: Path, layer_name_or_band_index: str | int = None) -> gpd.GeoDataFrame:
-    """
-    Converts a MapInfo MIF file to a GeoDataFrame.
+    """Converts a MapInfo MIF file to a GeoDataFrame.
 
     Args:
         filepath (str): The path to the MIF file.
+        layer_name_or_band_index (str|int, optional): The name of the layer or band index to read from the MIF file.
 
     Returns:
         geopandas.GeoDataFrame: A GeoDataFrame containing the geometries and attributes
@@ -51,8 +51,7 @@ def mif_to_gpd(filepath: Path, layer_name_or_band_index: str | int = None) -> gp
 
 
 def file_to_geodf(filepath: Path | str, layer_name_or_band_index: None | str | int = None) -> gpd.GeoDataFrame:
-    """
-    Converts a file to a GeoDataFrame.
+    """Converts a file to a GeoDataFrame.
 
     It reads in a vector file (GeoJSON, Shapefile, KML, GPKG, GML, DXF, MIF) or a zip file of a shapefile.
 
@@ -64,6 +63,10 @@ def file_to_geodf(filepath: Path | str, layer_name_or_band_index: None | str | i
     Returns:
         geopandas.GeoDataFrame: A GeoDataFrame containing the geometries and attributes
         extracted from the input file.
+
+    Raises:
+        FileNotFoundError: If the specified file does not exist.
+        NotImplementedError: If the file is a zip file (zip files are not supported).
 
     Example:
     ```python
@@ -81,7 +84,7 @@ def file_to_geodf(filepath: Path | str, layer_name_or_band_index: None | str | i
             gdf: gpd.GeoDataFrame = gpd.read_file(filepath, layer=layer_name_or_band_index)
         except pyogrio.errors.DataSourceError as err:
             raise NotImplementedError(
-                "Will not read zip files except for shp files. Please extract the contents of the zip file manually."
+                "Will not read zip files. Please extract the contents of the zip file manually."
             ) from err
     elif filepath.suffix == ".mif":
         gdf: gpd.GeoDataFrame = mif_to_gpd(filepath)
@@ -96,8 +99,7 @@ def file_to_geodf(filepath: Path | str, layer_name_or_band_index: None | str | i
 
 
 def file_to_gdal(filepath: Path | str) -> gdal.Dataset:
-    """
-    Convert a file to GDAL format.
+    """Convert a file to GDAL format.
 
     Args:
         filepath (str): Path to the input file.

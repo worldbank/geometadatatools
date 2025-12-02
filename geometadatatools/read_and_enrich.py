@@ -1,5 +1,4 @@
 from pathlib import Path
-from typing import Optional
 
 import fiona
 import geopandas as gpd
@@ -29,27 +28,9 @@ __all__ = [
 ]
 
 
-# @catch_exceptions_as_warnings
-# def gdf_to_dict(gdf: gpd.GeoDataFrame) -> dict:
-#     """
-#     Converts a GeoDataFrame to a dictionary representation.
-#     Args:
-#         gdf (gpd.GeoDataFrame): The GeoDataFrame to be converted.
-#     Returns:
-#         dict: A dictionary representation of the GeoDataFrame.
-#     """
-#     copying = gdf.copy(deep=True)
-#     with warnings.catch_warnings():
-#         warnings.simplefilter("ignore", UserWarning)
-#         if 'geometry' in copying.columns:
-#             copying["geometry"] = gdf.geometry.apply(lambda geom: geom.__geo_interface__ if geom else None)
-#         return copying.to_json()
-
-
 @catch_exceptions_as_warnings
 def _get_crs_from_gdf(gdf: gpd.GeoDataFrame) -> dict:
-    """
-    Returns the coordinate reference system (CRS) of a GeoDataFrame.
+    """Returns the coordinate reference system (CRS) of a GeoDataFrame.
 
     Args:
         gdf (gpd.GeoDataFrame): The GeoDataFrame whose CRS is to be retrieved.
@@ -70,8 +51,7 @@ def _get_crs_from_gdf(gdf: gpd.GeoDataFrame) -> dict:
 
 # write a function to get the projection of the dataset
 def _get_projection_from_raster(dataset: gdal.Dataset) -> str:
-    """
-    Get the projection of a GDAL dataset.
+    """Get the projection of a GDAL dataset.
 
     Args:
         dataset (gdal.Dataset): GDAL dataset object.
@@ -98,11 +78,10 @@ def _get_projection_from_raster(dataset: gdal.Dataset) -> str:
 def read_and_enrich(
     filepath: str | Path,
     layer_name_or_band_index: str | int,
-    categorical_allow_list: Optional[list[str]] = None,
-    categorical_deny_list: Optional[list[str]] = None,
+    categorical_allow_list: list[str] | None = None,
+    categorical_deny_list: list[str] | None = None,
 ) -> gpd.GeoDataFrame | dict:
-    """
-    Reads a file and enriches it with additional metadata.
+    """Reads a file and enriches it with additional metadata.
 
     Args:
         filepath (str or Path): The path to the file to be read and enriched.
@@ -133,7 +112,6 @@ def read_and_enrich(
     dataset = file_to_gdal(filepath)
     projection = _get_projection_from_raster(dataset)
     analytics = get_raster_analytics(dataset, layer_name_or_band_index)
-
     return {
         "projection": projection,
         "analytics": analytics,
@@ -143,8 +121,7 @@ def read_and_enrich(
 def get_data(
     filepath: str | Path, layer_name_or_band_index: str | int | None = None
 ) -> gpd.GeoDataFrame | gdal.Dataset:
-    """
-    Reads a file and returns the data object. For vector data, returns a GeoDataFrame. For raster data, returns a GDAL dataset object.
+    """Reads a file and returns the data object. For vector data, returns a GeoDataFrame. For raster data, returns a GDAL dataset object.
 
     Args:
         filepath (str or Path): The path to the file to be read.
@@ -166,8 +143,7 @@ def get_data(
 
 
 def get_images(filepath: str | Path, layer_name_or_band_index: str | int | None = None) -> list[str]:
-    """
-    Reads a file and returns base64-encoded images.
+    """Reads a file and returns base64-encoded images.
 
     Args:
         filepath (str or Path): The path to the file to be read.
@@ -180,10 +156,7 @@ def get_images(filepath: str | Path, layer_name_or_band_index: str | int | None 
     if file_type == "vector":
         # Attempt to read as vector data
         # list layers
-        if layer_name_or_band_index is None:
-            layer_names = fiona.listlayers(filepath)
-        else:
-            layer_names = [layer_name_or_band_index]
+        layer_names = fiona.listlayers(filepath) if layer_name_or_band_index is None else [layer_name_or_band_index]
         img_strings = []
         for layer_name in layer_names:
             gdf = file_to_geodf(filepath, layer_name)
@@ -197,9 +170,7 @@ def get_images(filepath: str | Path, layer_name_or_band_index: str | int | None 
 
 
 def get_file_info(filename) -> list[dict | str]:
-    """
-    Get basic information about a file, including its type (vector or raster), layers, and
-    file-level analytics.
+    """Get basic information about a file, including its type (vector or raster), layers, and file-level analytics.
 
     Args:
         filename (str or Path): The path to the file.
@@ -229,8 +200,7 @@ def get_file_info(filename) -> list[dict | str]:
 
 
 def _get_vector_or_raster(filename: str | Path) -> str:
-    """
-    Determine whether a file is a vector or raster dataset.
+    """Determine whether a file is a vector or raster dataset.
 
     Args:
         filename (str or Path): The path to the file.
@@ -259,8 +229,7 @@ def _get_vector_or_raster(filename: str | Path) -> str:
 
 
 def total_bounding_box_in_wgs84(filename: str | Path) -> dict:
-    """
-    Get the total bounding box for a file, ensuring it encompasses all layers.
+    """Get the total bounding box for a file, ensuring it encompasses all layers.
 
     Args:
         filename (str or Path): The path to the file.
@@ -269,6 +238,4 @@ def total_bounding_box_in_wgs84(filename: str | Path) -> dict:
         dict: A dictionary containing the bounding box in WGS 84 with keys 'xmin', 'ymin', 'xmax', 'ymax'.
     """
     file_type = _get_vector_or_raster(filename)
-    if file_type == "vector":
-        return file_level_bounding_box_in_wgs84(filename, "vector")
-    return file_level_bounding_box_in_wgs84(filename, "raster")
+    return file_level_bounding_box_in_wgs84(filename, file_type)

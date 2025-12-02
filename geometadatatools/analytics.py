@@ -4,22 +4,21 @@ from datetime import datetime
 from pathlib import Path
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 from osgeo import gdal
 
-from .geospatial_schema_elements import layer_level_geographic_element_in_wgs84_from_gdf
+from geometadatatools.utils import get_coord_transformation_to_wgs84
 
-# from .utils import catch_exceptions_as_warnings
+from .geospatial_schema_elements import layer_level_geographic_element_in_wgs84_from_gdf
 
 
 def _is_categorical(gdf, col) -> bool:
-    """
-    Determines if a column is categorical based on the proportion of unique values.
+    """Determines if a column is categorical based on the proportion of unique values.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame containing the column.
         col (str): The name of the column to check.
-        threshold (float): The maximum proportion of unique values to consider the column categorical.
 
     Returns:
         bool: True if the column is categorical, False otherwise.
@@ -28,24 +27,9 @@ def _is_categorical(gdf, col) -> bool:
     non_null_count = gdf[col].notna().sum()
     return bool(unique_count <= 100 and unique_count < non_null_count)
 
-    # # Avoid division by zero
-    # if unique_count == 0:
-    #     return False
-    # elif non_null_count <= 400:
-    #     return unique_count <= 20 and unique_count < non_null_count
-    # else:
 
-    #     # Calculate the proportion of unique values
-    #     proportion_unique = unique_count / non_null_count
-
-    #     # Check if the proportion is below the threshold
-    #     return proportion_unique <= 0.05
-
-
-# @catch_exceptions_as_warnings
 def _summarize_column(gdf, col, categorical_allow_list: list[str], categorical_deny_list: list[str]) -> dict:
-    """
-    Summarizes a column in a GeoDataFrame.
+    """Summarizes a column in a GeoDataFrame.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame containing the column to summarize.
@@ -93,10 +77,8 @@ def _summarize_column(gdf, col, categorical_allow_list: list[str], categorical_d
     return sub_analysis
 
 
-# @catch_exceptions_as_warnings
 def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
-    """
-    Summarize a specific band of a GDAL dataset.
+    """Summarize a specific band of a GDAL dataset.
 
     Args:
         dataset (gdal.Dataset): GDAL dataset object.
@@ -117,7 +99,7 @@ def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
     if band_stats is None:
         warnings.warn(f"Band {band_index} has no statistics.", UserWarning, stacklevel=2)
         band_stats = [None, None, None, None]
-    band_dict = dict(zip(["min", "max", "mean", "std_dev"], band.GetStatistics(0, 1)))
+    band_dict = dict(zip(["min", "max", "mean", "std_dev"], band.GetStatistics(0, 1), strict=True))
 
     return {
         "band_index": band_index,
@@ -129,10 +111,8 @@ def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
     }
 
 
-# @catch_exceptions_as_warnings
 def get_file_size(filepath: str | Path) -> dict:
-    """
-    Function to get the file size in a human readable format.
+    """Function to get the file size in a human readable format.
 
     Parameters:
     filepath (str): Path to the file.
@@ -150,17 +130,18 @@ def get_file_size(filepath: str | Path) -> dict:
     return {"size": file_size / (1024 * 1024 * 1024), "unit": "GB"}
 
 
-# @catch_exceptions_as_warnings
 def get_file_analytics(filepath: str | Path) -> dict:
-    """
-    Function to get the file analytics of a file.
+    """Function to get the file analytics of a file.
+
     Args:
         filepath (str): Path to the file.
-        file_type (str): Type of the file. Can be 'raster' or 'vector'.
+
     Returns:
         dict: Dictionary with the file analytics.
-    """
 
+    Raises:
+        FileNotFoundError: If the file does not exist.
+    """
     # assert file_type in ["raster", "vector"], "file_type must be either 'raster' or 'vector'"
     if isinstance(filepath, str):
         filepath = Path(filepath)
@@ -181,14 +162,12 @@ def get_file_analytics(filepath: str | Path) -> dict:
     return return_dict
 
 
-# @catch_exceptions_as_warnings
 def layer_stats(d: gpd.GeoDataFrame | gdal.Band, file_type: str) -> dict:
-    """
-    Function to get the top level statistics of a GeoDataFrame.
+    """Function to get the top level statistics of a GeoDataFrame.
 
     Args:
-        gdf (GeoDataFrame): The GeoDataFrame to analyze.
-        type (str): The type of the file. Can be 'vector' or 'raster'.
+        d (GeoDataFrame|gdal.Band): The GeoDataFrame or GDAL Band to analyze.
+        file_type (str): The type of the file. Can be 'vector' or 'raster'.
 
     Returns:
         dict: A dictionary containing the top level statistics.
@@ -212,10 +191,86 @@ def layer_stats(d: gpd.GeoDataFrame | gdal.Band, file_type: str) -> dict:
     return {"rows": d.RasterYSize, "columns": d.RasterXSize}
 
 
-# @catch_exceptions_as_warnings
-def file_level_raster_stats(dataset: gdal.Dataset) -> dict:
+def get_bounding_box_from_raster_file_coords(
+    dataset: gdal.Dataset, data_only: bool = False, band_index: int | None = None
+) -> dict:
+    """Get the bounding box of a GDAL dataset in its given coordinate system.
+
+    Args:
+        dataset (gdal.Dataset): GDAL dataset object.
+        data_only (bool): If True, compute the bounding box of valid (non-NaN/NoData) pixels only. If False, use the full extent of the dataset. Default is False.
+        band_index (int): The band index to consider for data-only bounding box calculation. Ignored if data_only is False.
+
+    Returns:
+        dict: A dictionary with keys 'minx', 'miny', 'maxx', 'maxy'.
+
+    Raises:
+        ValueError: If data_only is True and band_index is not provided.
     """
-    Get top-level statistics of a GDAL dataset.
+    if data_only and band_index is None:
+        raise ValueError("band_index must be provided when data_only is True.")
+
+    gt = dataset.GetGeoTransform()
+    cols, rows = dataset.RasterXSize, dataset.RasterYSize
+
+    def pixel_to_map(px: int, py: int):
+        x = gt[0] + px * gt[1] + py * gt[2]
+        y = gt[3] + px * gt[4] + py * gt[5]
+        return x, y
+
+    if not data_only:
+        corners = [
+            pixel_to_map(0, 0),
+            pixel_to_map(cols, 0),
+            pixel_to_map(0, rows),
+            pixel_to_map(cols, rows),
+        ]
+    else:
+        band = dataset.GetRasterBand(band_index)
+        arr = band.ReadAsArray()
+        nodata = band.GetNoDataValue()
+        mask = ~np.isnan(arr) if nodata is None else arr != nodata
+        ys, xs = np.where(mask)
+        if xs.size == 0 or ys.size == 0:
+            raise ValueError("No valid data found in raster.")
+        corners = [
+            pixel_to_map(int(xs.min()), int(ys.min())),
+            pixel_to_map(int(xs.max()), int(ys.min())),
+            pixel_to_map(int(xs.min()), int(ys.max())),
+            pixel_to_map(int(xs.max()), int(ys.max())),
+        ]
+
+    xs, ys = zip(*corners, strict=True)
+    return {"minx": min(xs), "maxx": max(xs), "miny": min(ys), "maxy": max(ys)}
+
+
+def transform_raster_coords_to_wgs84(dataset: gdal.Dataset, coords: dict[str, float]) -> dict[str, float]:
+    """Transform raster coordinates to WGS 84.
+
+    Args:
+        dataset (gdal.Dataset): GDAL dataset object.
+        coords (dict): Dictionary with keys 'minx', 'miny', 'maxx', 'maxy' representing coordinates in the dataset's native CRS.
+
+    Returns:
+        dict: A dictionary with transformed coordinates in WGS 84 with keys 'minx', 'miny', 'maxx', 'maxy'.
+    """
+    try:
+        transform = get_coord_transformation_to_wgs84(dataset)
+    except RuntimeError:
+        return {}
+    lower_left = transform.TransformPoint(coords["minx"], coords["miny"])
+    upper_left = transform.TransformPoint(coords["minx"], coords["maxy"])
+    lower_right = transform.TransformPoint(coords["maxx"], coords["miny"])
+    upper_right = transform.TransformPoint(coords["maxx"], coords["maxy"])
+    xmin = min(lower_left[0], upper_left[0], lower_right[0], upper_right[0])
+    ymin = min(lower_left[1], upper_left[1], lower_right[1], upper_right[1])
+    xmax = max(lower_left[0], upper_left[0], lower_right[0], upper_right[0])
+    ymax = max(lower_left[1], upper_left[1], lower_right[1], upper_right[1])
+    return {"minx": xmin, "miny": ymin, "maxx": xmax, "maxy": ymax}
+
+
+def file_level_raster_stats(dataset: gdal.Dataset) -> dict:
+    """Get top-level statistics of a GDAL dataset.
 
     Args:
         dataset (gdal.Dataset): GDAL dataset object.
@@ -223,31 +278,27 @@ def file_level_raster_stats(dataset: gdal.Dataset) -> dict:
     Returns:
         dict: Dictionary containing the number of bands, rows, columns, and projection.
     """
-    # geotransform = dataset.GetGeoTransform()
     width = dataset.RasterXSize
     height = dataset.RasterYSize
 
-    # # bounding box
-    # min_x = geotransform[0]
-    # max_x = geotransform[0] + geotransform[1] * width
-    # min_y = geotransform[3] + geotransform[5] * height
-    # max_y = geotransform[3]
-    # # bounding_box_dict = {"minx": min_x, "miny": min_y, "maxx": max_x, "maxy": max_y}
+    # bounding box
+    bounding_box_dict = get_bounding_box_from_raster_file_coords(dataset, band_index=1, data_only=False)
+    wgs94_bounding_box_corners = transform_raster_coords_to_wgs84(dataset, bounding_box_dict)
 
     return {
         "bands": dataset.RasterCount,
         "rows": height,
         "cols": width,
-        # "bounding_box": bounding_box_dict,
         **dataset.GetMetadata(),
+        "native_coordinate_bounds": bounding_box_dict,
+        "wgs84_coordinate_bounds": wgs94_bounding_box_corners,
     }
 
 
 def get_gdf_analytics(
     gdf: gpd.GeoDataFrame, categorical_allow_list: list[str], categorical_deny_list: list[str]
 ) -> dict:
-    """
-    Analyzes the variables in a GeoDataFrame.
+    """Analyzes the variables in a GeoDataFrame.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame to analyze.
@@ -274,8 +325,7 @@ def get_gdf_analytics(
 
 
 def get_raster_analytics(dataset: gdal.Dataset, layer_name_or_band_index: str | int) -> dict:
-    """
-    Analyzes the variables in a raster dataset.
+    """Analyzes the variables in a raster dataset.
 
     Args:
         dataset (gdal.Dataset): The raster dataset to analyze.

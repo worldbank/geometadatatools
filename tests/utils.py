@@ -6,8 +6,7 @@ import yaml
 
 
 def download_geojson(url: str, save_dir: str = "tests", filename: str | None = None) -> str:
-    """
-    Download a GeoJSON file from a URL and save it to a specified directory.
+    """Download a GeoJSON file from a URL and save it to a specified directory.
 
     If the file already exists in the directory, the download is skipped.
 
@@ -45,7 +44,7 @@ def load_manifest(manifest_path: str = "tests/file_manifest.yaml") -> dict:
     Returns:
         dict: A dictionary containing the manifest data.
     """
-    with open(manifest_path) as f:
+    with open(manifest_path, encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 

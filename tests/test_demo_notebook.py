@@ -4,7 +4,6 @@ import subprocess
 
 def test_demo_notebook():
     """Test that the demo.ipynb notebook runs without errors."""
-
     # Convert the notebook to a Python script
     subprocess.run(["jupyter", "nbconvert", "--to", "script", "demo.ipynb"], check=True)
 

@@ -13,7 +13,7 @@ def extract_code_blocks(file_path, language="python"):
     Returns:
         list: List of code blocks as strings.
     """
-    with open(file_path) as f:
+    with open(file_path, encoding="utf-8") as f:
         content = f.read()
     pattern = rf"```{language}(.*?)```"
     return re.findall(pattern, content, re.DOTALL)

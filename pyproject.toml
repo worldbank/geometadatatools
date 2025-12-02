@@ -22,3 +22,26 @@ dev = [
     "pytest>=8.3.5",
     "ruff>=0.11.3",
 ]
+
+[tool.ruff]
+# Global settings
+line-length = 120
+
+[tool.ruff.lint]
+# Select rule codes (E = pycodestyle, F = pyflakes, I = isort, N = pep8-naming, D = pydocstyle, B = flake8-bugbear,
+#  A = flak8-annotations, C4 = flake8-comprehensions, ICN = flake8-import-conventions, LOG = flake8-logging,
+#  G = flake8-logging, PIE = flake8-pie, RET = flake8-return, SIM = flake8-simplift, TD = flake8-todos, PD = pandas-vet,
+#  PLW = pylint-warnings, NPY = numpy-specific rules, DOC = docstring rules, PY = pyupgrade)
+select = ["E", "F", "I", "N", "D", "B", "A", "C4", "ICN" ,"LOG", "G", "PIE", "RET", "SIM", "TD", "PD", "PLW", "NPY", "DOC", "UP"]
+ignore = ["E501", "D100", "D104", "TD003", "UP006", "UP035"]  # Ignore line length; Ruff-format will handle it
+per-file-ignores = {"tests/**/*.py" = ["D103", "D100"]}  # Ignore missing docstring warnings in test files
+preview = true  # needed because DOC for doc-string checks is still in preview
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+skip-magic-trailing-comma = false
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"

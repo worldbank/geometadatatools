@@ -11,8 +11,7 @@ from osgeo import gdal
 def to_base64_image(
     gdf: gpd.GeoDataFrame | None = None, raster_data: np.ndarray | None = None, cmap: str = "viridis"
 ) -> str:
-    """
-    Converts a GeoDataFrame or raster data to a Base64 encoded image string.
+    """Converts a GeoDataFrame or raster data to a Base64 encoded image string.
 
     Args:
         gdf (GeoDataFrame): The GeoDataFrame to be plotted.
@@ -21,6 +20,9 @@ def to_base64_image(
 
     Returns:
         str: Base64 encoded string of the plot.
+
+    Raises:
+        ValueError: If neither gdf nor raster_data is provided.
 
     Example:
         img_string = to_base64_image(gdf)
@@ -55,8 +57,7 @@ def to_base64_image(
 
 
 def choose_colormap(band: gdal.Band, default_cmap="viridis") -> str:
-    """
-    Choose a colormap based on raster metadata.
+    """Choose a colormap based on raster metadata.
 
     Args:
         band (gdal.Band): GDAL band object.
@@ -205,9 +206,18 @@ def raster_to_base64_images(
     layer_name_or_band_index: None | str | int = None,
     max_pixels: int = 100_000,
 ) -> list[str]:
-    """
-    Convert raster bands to base64 images. Downsamples automatically so previews
-    won't load the full-resolution raster into memory.
+    """Convert raster bands to base64 images.
+
+    Downsamples automatically so previews won't load the full-resolution raster into memory.
+
+    Args:
+        dataset (gdal.Dataset): GDAL dataset object.
+        layer_name_or_band_index (None|str|int): Layer name or band index to read from the dataset.
+            If None, all bands will be processed.
+        max_pixels (int): maximum number of pixels to decode per preview (default 100_000).
+
+    Returns:
+        list[str]: List of base64 encoded images (downsampled).
     """
     xsize = dataset.RasterXSize
     ysize = dataset.RasterYSize
@@ -254,12 +264,18 @@ def raster_to_base64_images(
         return (np.clip(norm, 0.0, 1.0) * 255).astype(np.uint8), mask
 
     def make_img_from_array(arr: np.ndarray, cmap: str | None = "viridis", textless: bool = False) -> str:
-        """
-        Renders an array to base64. If textless=True, all matplotlib text elements
-        (axes, ticks, labels, titles) are disabled.
-        """
-        import matplotlib.pyplot as plt
+        """Renders an array to base64.
 
+        If textless=True, all matplotlib text elements (axes, ticks, labels, titles) are disabled.
+
+        Args:
+            arr (np.ndarray): The array to render.
+            cmap (str|None): The colormap to use.
+            textless (bool): Whether to remove all text elements from the plot.
+
+        Returns:
+            str: Base64 encoded image string.
+        """
         norm8, mask = normalize_for_display(arr if arr.ndim == 2 else arr[0])
         cmap_fn = cm.get_cmap(cmap or "viridis")
         rgba = cmap_fn(norm8 / 255.0)
@@ -288,17 +304,28 @@ def raster_to_base64_images(
         plt.close(fig)
         return base64.b64encode(buf.getvalue()).decode("ascii")
 
-    def safe_make_img(arr: np.ndarray, cmap: str | None):
-        """Try to render image normally; fallback with text removed."""
+    def safe_make_img(arr: np.ndarray, cmap: str | None) -> list[str]:
+        """Try to render image normally; fallback with text removed.
+
+        Args:
+            arr (np.ndarray): The array to render.
+            cmap (str|None): The colormap to use.
+
+        Returns:
+            str: Base64 encoded image string.
+
+        Raises:
+            RuntimeError: If rendering fails both with and without text.
+
+        """
         try:
             return make_img_from_array(arr, cmap, textless=False)
-        except Exception as e:
-            print(f"⚠️ Rendering failed ({e}). Retrying without text...")
+        except Exception:
+            # print(f"Rendering failed ({e}). Retrying without text...")
             try:
                 return make_img_from_array(arr, cmap, textless=True)
             except Exception as e2:
-                print(f"⚠️ Fallback also failed: {e2}")
-                return ""
+                raise RuntimeError(f"Rendering images failed both with and without text: {e2}") from e2
 
     if layer_name_or_band_index is not None:
         band = dataset.GetRasterBand(layer_name_or_band_index)
