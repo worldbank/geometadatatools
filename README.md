@@ -137,3 +137,7 @@ Many thanks to the team at INEGI for useful feedback on the early versions of th
 ## Third Party licenses
 
 Third-party libraries used by this project, and listed in pyproject.toml or uv.lock, have their licenses listed in THIRD_PARTY_LICENSES.md
+
+## License
+
+This project is licensed under the MIT License together with the [World Bank IGO Rider](WB-IGO-RIDER.md). The Rider is purely procedural: it reserves all privileges and immunities enjoyed by the World Bank, without adding restrictions to the MIT permissions. Please review both files before using, distributing or contributing.
