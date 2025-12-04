@@ -1,8 +1,13 @@
 [project]
 name = "geometadatatools"
 version = "0.5.1"
-description = "Extract metadata from geospatial data"
+description = "Lightweight tools to extract, analyze, and visualize metadata from raster and vector geospatial datasets."
 readme = "README.md"
+keywords = ["geospatial","gis","raster","vector","metadata","geodata"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: GIS",
+]
 requires-python = ">=3.11"
 dependencies = [
     "fiona>=1.10.1",
