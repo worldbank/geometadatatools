@@ -1,4 +1,4 @@
-"""Write the metadata of a geospatial file to a JSON file: python -m geometadatatools FILE [-o OUTPUT]."""
+"""Write the metadata of a geospatial file to a JSON file: geometadatatools FILE [-o OUTPUT]."""
 
 import argparse
 import json
@@ -15,7 +15,7 @@ def main() -> int:
         int: The exit code, 0 if the metadata was written.
     """
     parser = argparse.ArgumentParser(
-        prog="python -m geometadatatools",
+        prog="geometadatatools",
         description="Extract the metadata of a geospatial file to a JSON file for import into the Metadata Editor.",
     )
     parser.add_argument("file", type=Path, help="vector or raster file")

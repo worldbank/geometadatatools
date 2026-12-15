@@ -77,7 +77,7 @@ img_strings = get_images("tests/sample_files/small_tiff_sample.tif")  # List of 
 Extract the metadata where the file is, then import the JSON file in the Metadata Editor (geospatial project → Import). The data stays on your computer.
 
 ```bash
-python -m geometadatatools large_file.gpkg -o large_file.metadata.json
+geometadatatools large_file.gpkg -o large_file.metadata.json
 ```
 
 The JSON file includes the distinct values of columns with up to 100 categories. Use `--no-values COLUMN` for columns whose values must not be shared. In Python, use `extract_metadata(path)`.
@@ -140,6 +140,12 @@ To get a list of third party licenses without the full license text, run:
 uv run pip-licenses --format=markdown
 ```
 
+### Releasing
+
+1. Set the version in `pyproject.toml`, run `uv lock`, and merge to `main`.
+2. Build and test the package without publishing it: Actions > Release > Run workflow.
+3. Publish to PyPI by tagging the merged commit: `git tag v0.6.0 && git push origin v0.6.0`.
+
 ## Acknowledgments
 
 Parts of this repository were written with assistance from Large Language Models (LLMs).
@@ -152,4 +158,4 @@ Third-party libraries used by this project, and listed in pyproject.toml or uv.l
 
 ## License
 
-This project is licensed under the MIT License together with the [World Bank IGO Rider](WB-IGO-RIDER.md). The Rider is purely procedural: it reserves all privileges and immunities enjoyed by the World Bank, without adding restrictions to the MIT permissions. Please review both files before using, distributing or contributing.
+This project is licensed under the MIT License together with the [World Bank IGO Rider](https://github.com/worldbank/geometadatatools/blob/main/WB-IGO-RIDER.md). The Rider is purely procedural: it reserves all privileges and immunities enjoyed by the World Bank, without adding restrictions to the MIT permissions. Please review both files before using, distributing or contributing.
