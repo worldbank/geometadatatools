@@ -1,31 +1,16 @@
+import warnings
 from collections.abc import Iterator
 from contextlib import suppress
 from pathlib import Path
 
-import fiona
 import geopandas as gpd
 import pandas as pd
 import pyogrio
-from osgeo import gdal
+import rasterio
+from rasterio.errors import NotGeoreferencedWarning, RasterioIOError
 
 #: Attribute values (rows x columns) read into memory at once when summarizing a vector layer.
 MAX_CELLS_PER_READ = 20_000_000
-
-
-def mif_to_gpd(filepath: Path, layer_name_or_band_index: str | int = None) -> gpd.GeoDataFrame:
-    """Converts a MapInfo MIF file to a GeoDataFrame.
-
-    Args:
-        filepath (str): The path to the MIF file.
-        layer_name_or_band_index (str|int, optional): The name of the layer or band index to read from the MIF file.
-
-    Returns:
-        geopandas.GeoDataFrame: A GeoDataFrame containing the geometries and attributes
-        extracted from the MIF file.
-    """
-    with fiona.open(filepath, driver="MapInfo File", layer=layer_name_or_band_index) as src:
-        # Convert Fiona collection to GeoDataFrame
-        return gpd.GeoDataFrame.from_features(src, crs=src.crs)
 
 
 # def unzip_file(filepath: Path, temp_dir: Path) -> Path:
@@ -90,8 +75,6 @@ def file_to_geodf(filepath: Path | str, layer_name_or_band_index: None | str | i
             raise NotImplementedError(
                 "Will not read zip files. Please extract the contents of the zip file manually."
             ) from err
-    elif filepath.suffix == ".mif":
-        gdf: gpd.GeoDataFrame = mif_to_gpd(filepath)
     else:
         gdf: gpd.GeoDataFrame = gpd.read_file(filepath, layer=layer_name_or_band_index)
 
@@ -163,24 +146,37 @@ def iter_attribute_batches(
         yield convert_numeric_text(gpd.read_file(filepath, layer=layer_name, columns=batch, ignore_geometry=True))
 
 
-def file_to_gdal(filepath: Path | str) -> gdal.Dataset:
-    """Convert a file to GDAL format.
+def list_vector_layers(filepath: Path | str) -> list[str]:
+    """List the layers of a vector file.
 
     Args:
-        filepath (str): Path to the input file.
+        filepath (str or Path): The path to the file.
 
     Returns:
-        gdal.Dataset: GDAL dataset object.
+        list: The layer names. Empty if the file can't be read as vector data, for example because it is a raster.
+    """
+    try:
+        return [str(name) for name in pyogrio.list_layers(filepath)[:, 0]]
+    except pyogrio.errors.DataSourceError:
+        return []
+
+
+def open_raster(filepath: Path | str) -> rasterio.DatasetReader:
+    """Open a raster file. Close the dataset after use, or open it in a "with" statement.
+
+    Args:
+        filepath (str or Path): The path to the raster file.
+
+    Returns:
+        rasterio.DatasetReader: The open dataset.
 
     Raises:
         ValueError: If the file cannot be opened.
-
-
     """
-    # Open the file using GDAL
-    dataset = gdal.Open(filepath)
-
-    if dataset is None:
-        raise ValueError(f"Could not open file: {filepath}")
-
-    return dataset
+    try:
+        # Without this option GDAL writes the statistics it computes to an .aux.xml file next to the raster
+        with rasterio.Env(GDAL_PAM_ENABLED="NO"), warnings.catch_warnings():
+            warnings.simplefilter("ignore", NotGeoreferencedWarning)
+            return rasterio.open(filepath)
+    except RasterioIOError as e:
+        raise ValueError(f"Could not open file: {filepath}") from e

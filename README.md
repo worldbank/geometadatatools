@@ -102,7 +102,7 @@ Calculates the total bounding box of the file in WGS84 projection.
 Generates visualizations of the data as base64-encoded images. There is one image per layer or band.
 
 ### `get_data`
-Extracts the actual data from a specified layer or band in a structured format (for a vector file this is a geopandas GeoDataFrame, for a raster file this is a GDAL Dataset).
+Extracts the actual data from a specified layer or band in a structured format (for a vector file this is a geopandas GeoDataFrame, for a raster file this is an open rasterio dataset, which you should close after use).
 
 ## Possible directions for future development
 - Extract Z information

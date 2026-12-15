@@ -1,9 +1,7 @@
 from pathlib import Path
 
-import fiona
 import geopandas as gpd
-from fiona.errors import DriverError
-from osgeo import gdal
+import rasterio
 
 from .analytics import (
     file_level_raster_stats,
@@ -13,10 +11,7 @@ from .analytics import (
 )
 from .geospatial_schema_elements import file_level_bounding_box_in_wgs84
 from .make_b64_img import raster_to_base64_images, to_base64_image
-from .read_datafile import file_to_gdal, file_to_geodf
-
-gdal.SetConfigOption("GDAL_PAM_ENABLED", "NO")
-gdal.UseExceptions()
+from .read_datafile import file_to_geodf, list_vector_layers, open_raster
 
 __all__ = [
     "read_and_enrich",
@@ -28,29 +23,24 @@ __all__ = [
 
 
 # write a function to get the projection of the dataset
-def _get_projection_from_raster(dataset: gdal.Dataset) -> str:
-    """Get the projection of a GDAL dataset.
+def _get_projection_from_raster(dataset: rasterio.DatasetReader) -> str:
+    """Get the projection of a raster dataset.
 
     Args:
-        dataset (gdal.Dataset): GDAL dataset object.
+        dataset (rasterio.DatasetReader): The open raster dataset.
 
     Returns:
         str: Projection in WKT format.
 
     Example:
     ```python
-    dataset = gdal.Open("path/to/your/file.tif")
-    projection = get_projection(dataset)
+    with rasterio.open("path/to/your/file.tif") as dataset:
+        projection = _get_projection_from_raster(dataset)
     print(projection)  # GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563,AUTHORITY["EPSG","7030"]],AUTHORITY["EPSG","6326"]],PRIMEM["Greenwich",0,AUTHORITY["EPSG","8901"]],UNIT["degree",0.0174532925199433,AUTHORITY["EPSG","9122"]],AXIS["Latitude",NORTH],AXIS["Longitude",EAST],AUTHORITY["EPSG","4326"]]
     ```
     """
     # the ouput here is meaningless to me. It's annoying it's a string not a dict, I did try to find a dict version...
-    projection = dataset.GetProjection()
-
-    if not projection:
-        return ""
-
-    return projection
+    return dataset.crs.to_wkt() if dataset.crs else ""
 
 
 def read_and_enrich(
@@ -69,7 +59,7 @@ def read_and_enrich(
         categorical_deny_list (list of str, optional): List of column names to never treat as categorical.
 
     Returns:
-        dict or tuple: A dictionary containing the enriched metadata, and optionally the GeoDataFrame or GDAL dataset object.
+        dict or tuple: A dictionary containing the enriched metadata.
     """
     file_type = _get_vector_or_raster(filepath)
     if file_type == "vector":
@@ -85,9 +75,9 @@ def read_and_enrich(
             "analytics": analytics,
         }
     # Fallback to raster data
-    dataset = file_to_gdal(filepath)
-    projection = _get_projection_from_raster(dataset)
-    analytics = get_raster_analytics(dataset, layer_name_or_band_index)
+    with open_raster(filepath) as dataset:
+        projection = _get_projection_from_raster(dataset)
+        analytics = get_raster_analytics(dataset, layer_name_or_band_index)
     return {
         "projection": projection,
         "analytics": analytics,
@@ -96,26 +86,26 @@ def read_and_enrich(
 
 def get_data(
     filepath: str | Path, layer_name_or_band_index: str | int | None = None
-) -> gpd.GeoDataFrame | gdal.Dataset:
-    """Reads a file and returns the data object. For vector data, returns a GeoDataFrame. For raster data, returns a GDAL dataset object.
+) -> gpd.GeoDataFrame | rasterio.DatasetReader:
+    """Reads a file and returns the data object. For vector data, returns a GeoDataFrame. For raster data, returns an open rasterio dataset; close it after use.
 
     Args:
         filepath (str or Path): The path to the file to be read.
         layer_name_or_band_index (str|int): The name of the layer or band index to read from the file. Only used for vector data. If None, the first layer or band will be used.
 
     Returns:
-        gpd.GeoDataFrame or gdal.Dataset: The data object read from the file. For vector data, a GeoDataFrame is returned. For raster data, a GDAL dataset object is returned.
+        gpd.GeoDataFrame or rasterio.DatasetReader: The data object read from the file. For vector data, a GeoDataFrame is returned. For raster data, an open rasterio dataset is returned.
     """
     file_type = _get_vector_or_raster(filepath)
     if file_type == "vector":
         # list layers
         if layer_name_or_band_index is None:
-            layer_names = fiona.listlayers(filepath)
+            layer_names = list_vector_layers(filepath)
             layer_name_or_band_index = layer_names[0] if layer_names else None
         # Attempt to read as vector data
         return file_to_geodf(filepath, layer_name_or_band_index)
     # Fallback to raster data
-    return file_to_gdal(filepath)
+    return open_raster(filepath)
 
 
 def get_images(filepath: str | Path, layer_name_or_band_index: str | int | None = None) -> list[str]:
@@ -132,7 +122,7 @@ def get_images(filepath: str | Path, layer_name_or_band_index: str | int | None 
     if file_type == "vector":
         # Attempt to read as vector data
         # list layers
-        layer_names = fiona.listlayers(filepath) if layer_name_or_band_index is None else [layer_name_or_band_index]
+        layer_names = list_vector_layers(filepath) if layer_name_or_band_index is None else [layer_name_or_band_index]
         img_strings = []
         for layer_name in layer_names:
             gdf = file_to_geodf(filepath, layer_name)
@@ -141,8 +131,8 @@ def get_images(filepath: str | Path, layer_name_or_band_index: str | int | None 
                 img_strings.append(img_string)
         return img_strings
     # Fallback to raster data
-    dataset = file_to_gdal(filepath)
-    return raster_to_base64_images(dataset, layer_name_or_band_index) or []
+    with open_raster(filepath) as dataset:
+        return raster_to_base64_images(dataset, layer_name_or_band_index) or []
 
 
 def get_file_info(filename) -> list[dict | str]:
@@ -153,22 +143,16 @@ def get_file_info(filename) -> list[dict | str]:
 
     Returns:
         list: A list of dictionaries containing file information and analytics.
-
-    Raises:
-        ValueError: If the file cannot be opened or its type cannot be determined.
     """
     return_dict = {"file": get_file_analytics(filename)}
 
-    try:
-        layers = fiona.listlayers(filename)
-        file_type = "vector"
-    except DriverError:
-        dataset = gdal.Open(filename)
-        if not dataset:
-            raise ValueError(f"Unable to open file: {filename}") from None
-        file_type = "raster"
-        layers = list(range(1, dataset.RasterCount + 1))
-        return_dict["raster_stats"] = file_level_raster_stats(dataset)
+    file_type = _get_vector_or_raster(filename)
+    if file_type == "vector":
+        layers = list_vector_layers(filename)
+    else:
+        with open_raster(filename) as dataset:
+            layers = list(dataset.indexes)
+            return_dict["raster_stats"] = file_level_raster_stats(dataset)
 
     return_dict["layers"] = layers
     return_dict["type"] = file_type
@@ -191,17 +175,11 @@ def _get_vector_or_raster(filename: str | Path) -> str:
     if not filepath.exists():
         raise ValueError(f"File does not exist: {filename}")
 
-    try:
-        if fiona.listlayers(filename):
-            return "vector"
-    except DriverError:
-        pass
+    if list_vector_layers(filename):
+        return "vector"
 
-    dataset = gdal.Open(str(filename))
-    if dataset:
+    with open_raster(filename):
         return "raster"
-
-    raise ValueError(f"Unable to determine file type: {filename}")
 
 
 def total_bounding_box_in_wgs84(filename: str | Path) -> dict:
