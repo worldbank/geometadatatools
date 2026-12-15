@@ -4,7 +4,6 @@ from io import BytesIO
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import cm
 from osgeo import gdal
 
 
@@ -277,7 +276,7 @@ def raster_to_base64_images(
             str: Base64 encoded image string.
         """
         norm8, mask = normalize_for_display(arr if arr.ndim == 2 else arr[0])
-        cmap_fn = cm.get_cmap(cmap or "viridis")
+        cmap_fn = plt.get_cmap(cmap or "viridis")
         rgba = cmap_fn(norm8 / 255.0)
         rgba8 = (rgba * 255).astype(np.uint8)
         rgba8[mask, 3] = 0

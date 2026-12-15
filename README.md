@@ -72,6 +72,18 @@ img_strings = get_images("tests/sample_files/small_tiff_sample.tif")  # List of 
 ```
 
 
+## Files too large to upload to the Metadata Editor
+
+Extract the metadata where the file is, then import the JSON file in the Metadata Editor (geospatial project → Import). The data stays on your computer.
+
+```bash
+python -m geometadatatools large_file.gpkg -o large_file.metadata.json
+```
+
+The JSON file includes the distinct values of columns with up to 100 categories. Use `--no-values COLUMN` for columns whose values must not be shared. In Python, use `extract_metadata(path)`.
+
+---
+
 ## Key Functions
 
 ### `get_file_info`

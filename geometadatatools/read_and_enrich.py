@@ -8,13 +8,12 @@ from osgeo import gdal
 from .analytics import (
     file_level_raster_stats,
     get_file_analytics,
-    get_gdf_analytics,
     get_raster_analytics,
+    get_vector_layer_analytics,
 )
 from .geospatial_schema_elements import file_level_bounding_box_in_wgs84
 from .make_b64_img import raster_to_base64_images, to_base64_image
 from .read_datafile import file_to_gdal, file_to_geodf
-from .utils import catch_exceptions_as_warnings
 
 gdal.SetConfigOption("GDAL_PAM_ENABLED", "NO")
 gdal.UseExceptions()
@@ -26,27 +25,6 @@ __all__ = [
     "get_data",
     "get_images",
 ]
-
-
-@catch_exceptions_as_warnings
-def _get_crs_from_gdf(gdf: gpd.GeoDataFrame) -> dict:
-    """Returns the coordinate reference system (CRS) of a GeoDataFrame.
-
-    Args:
-        gdf (gpd.GeoDataFrame): The GeoDataFrame whose CRS is to be retrieved.
-
-    Returns:
-        dict: A dictionary containing the CRS information.
-    """
-    if not hasattr(gdf, "crs") or gdf.crs is None:
-        # warnings.warn("No CRS information found. The GeoDataFrame may not have a valid CRS.", UserWarning, stacklevel=2)
-        return {}
-
-    try:
-        return gdf.crs.to_json_dict()
-    except AttributeError:
-        # warnings.warn("No CRS information found. The GeoDataFrame may not have a valid CRS.", UserWarning, stacklevel=2)
-        return {}
 
 
 # write a function to get the projection of the dataset
@@ -95,17 +73,15 @@ def read_and_enrich(
     """
     file_type = _get_vector_or_raster(filepath)
     if file_type == "vector":
-        # Attempt to read as vector data
-        gdf = file_to_geodf(filepath, layer_name_or_band_index)
-        crs = _get_crs_from_gdf(gdf)
-        analytics = get_gdf_analytics(
-            gdf,
+        layer_crs, analytics = get_vector_layer_analytics(
+            filepath,
+            layer_name_or_band_index,
             categorical_allow_list=categorical_allow_list or [],
             categorical_deny_list=categorical_deny_list or [],
         )
 
         return {
-            "crs": crs,
+            "crs": layer_crs.to_json_dict() if layer_crs else {},
             "analytics": analytics,
         }
     # Fallback to raster data

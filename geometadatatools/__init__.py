@@ -1,3 +1,4 @@
+from .extract import extract_layer_metadata, extract_metadata
 from .read_and_enrich import (
     get_data,
     get_file_info,
@@ -6,4 +7,12 @@ from .read_and_enrich import (
     total_bounding_box_in_wgs84,
 )
 
-__all__ = ["get_file_info", "read_and_enrich", "total_bounding_box_in_wgs84", "get_data", "get_images"]
+__all__ = [
+    "get_file_info",
+    "read_and_enrich",
+    "total_bounding_box_in_wgs84",
+    "get_data",
+    "get_images",
+    "extract_layer_metadata",
+    "extract_metadata",
+]

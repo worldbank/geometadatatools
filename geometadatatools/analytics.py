@@ -6,11 +6,17 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyproj
 from osgeo import gdal
 
 from geometadatatools.utils import get_coord_transformation_to_wgs84
 
-from .geospatial_schema_elements import layer_level_geographic_element_in_wgs84_from_gdf
+from .geospatial_schema_elements import (
+    bounds_to_geoelement,
+    layer_level_geographic_element_in_wgs84_from_gdf,
+    vector_bounds_in_wgs84,
+)
+from .read_datafile import file_to_geodf, is_text, iter_attribute_batches, vector_layer_info
 
 
 def _is_categorical(gdf, col) -> bool:
@@ -45,7 +51,7 @@ def _summarize_column(gdf, col, categorical_allow_list: list[str], categorical_d
     if sub_analysis["valid"] == 0:
         return sub_analysis
     if (
-        (pd.api.types.is_object_dtype(gdf[col]) or pd.api.types.is_integer_dtype(gdf[col]))
+        (is_text(gdf[col]) or pd.api.types.is_integer_dtype(gdf[col]))
         and (_is_categorical(gdf, col) or col in categorical_allow_list)
         and col not in categorical_deny_list
     ):
@@ -99,7 +105,7 @@ def band_stats(dataset: gdal.Dataset, band_index: int) -> dict:
     if band_stats is None:
         warnings.warn(f"Band {band_index} has no statistics.", UserWarning, stacklevel=2)
         band_stats = [None, None, None, None]
-    band_dict = dict(zip(["min", "max", "mean", "std_dev"], band.GetStatistics(0, 1), strict=True))
+    band_dict = dict(zip(["min", "max", "mean", "std_dev"], band_stats, strict=True))
 
     return {
         "band_index": band_index,
@@ -122,12 +128,12 @@ def get_file_size(filepath: str | Path) -> dict:
     """
     file_size = os.path.getsize(filepath)
     if file_size < 1024:
-        return {"size": file_size, "unit": "bytes"}
+        return {"size": file_size, "unit": "bytes", "bytes": file_size}
     if file_size < 1024 * 1024:
-        return {"size": file_size / 1024, "unit": "KB"}
+        return {"size": file_size / 1024, "unit": "KB", "bytes": file_size}
     if file_size < 1024 * 1024 * 1024:
-        return {"size": file_size / (1024 * 1024), "unit": "MB"}
-    return {"size": file_size / (1024 * 1024 * 1024), "unit": "GB"}
+        return {"size": file_size / (1024 * 1024), "unit": "MB", "bytes": file_size}
+    return {"size": file_size / (1024 * 1024 * 1024), "unit": "GB", "bytes": file_size}
 
 
 def get_file_analytics(filepath: str | Path) -> dict:
@@ -322,6 +328,50 @@ def get_gdf_analytics(
     analysis["feature_statistics"] = features
 
     return analysis
+
+
+def get_vector_layer_analytics(
+    filepath: str | Path, layer_name: str, categorical_allow_list: list[str], categorical_deny_list: list[str]
+) -> tuple[pyproj.CRS | None, dict]:
+    """Analyzes a vector layer like get_gdf_analytics, but without loading the whole layer into memory.
+
+    The geometry is never loaded, and large layers are read a few columns at a time.
+
+    Args:
+        filepath (str or Path): The path to the vector file.
+        layer_name (str): The name of the layer to analyze.
+        categorical_allow_list (list): List of columns to treat as categorical.
+        categorical_deny_list (list): List of columns to ignore as categorical.
+
+    Returns:
+        tuple: The CRS of the layer (or None) and the analysis, as returned by get_gdf_analytics.
+    """
+    filepath = Path(filepath)
+    info = None if filepath.suffix.lower() == ".mif" else vector_layer_info(filepath, layer_name)
+    fields = [] if info is None else [str(field) for field in info["fields"]]
+    if info is None or len(set(fields)) != len(fields):
+        # MapInfo MIF needs its own reader, and fields that share a name can't be read separately
+        gdf = file_to_geodf(filepath, layer_name)
+        return getattr(gdf, "crs", None), get_gdf_analytics(gdf, categorical_allow_list, categorical_deny_list)
+
+    has_geometry = info["geometry_type"] is not None
+    crs = pyproj.CRS.from_user_input(info["crs"]) if has_geometry and info["crs"] else None
+    layer = {"rows": int(info["features"]), "columns": len(fields) + int(has_geometry)}
+    if has_geometry:
+        bounds = vector_bounds_in_wgs84(info["total_bounds"], crs)
+        if bounds:
+            layer.update(bounds_to_geoelement(bounds))
+
+    feature_types = {}
+    features = {}
+    for df in iter_attribute_batches(filepath, layer_name, fields, layer["rows"]):
+        for col in df.columns:
+            feature_types[col] = str(df[col].dtype)
+            features[col] = _summarize_column(df, col, categorical_allow_list, categorical_deny_list)
+    if has_geometry:
+        feature_types["geometry"] = "geometry"
+
+    return crs, {"layer": layer, "feature_types": feature_types, "feature_statistics": features}
 
 
 def get_raster_analytics(dataset: gdal.Dataset, layer_name_or_band_index: str | int) -> dict:

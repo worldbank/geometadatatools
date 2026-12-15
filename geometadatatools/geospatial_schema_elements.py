@@ -1,3 +1,4 @@
+import math
 import warnings
 
 import fiona
@@ -6,6 +7,7 @@ import pygeohash
 from osgeo import gdal
 from shapely.geometry import box
 
+from .read_datafile import vector_layer_info
 from .utils import catch_exceptions_as_warnings, get_coord_transformation_to_wgs84
 
 
@@ -41,11 +43,9 @@ def file_level_vector_bounding_box_in_wgs84(file_path: str) -> dict:
         return {}
 
     for layer in layers:
-        # Read the current layer as a GeoDataFrame
-        gdf = gpd.read_file(file_path, layer=layer)
-
-        # Get the bounding box for the current layer in WGS 84
-        layer_bounds = layer_level_vector_bounding_box_in_wgs84(gdf)
+        # The extent comes from a scan of the layer; the features are not loaded into memory
+        info = vector_layer_info(file_path, layer)
+        layer_bounds = vector_bounds_in_wgs84(info["total_bounds"], info["crs"])
         if len(layer_bounds) == 0:
             continue
 
@@ -121,10 +121,24 @@ def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
     """
     if not hasattr(gdf, "total_bounds") or gdf.total_bounds is None:
         return {}
-    # Get the bounding box
-    xmin, ymin, xmax, ymax = gdf.total_bounds
+    return vector_bounds_in_wgs84(gdf.total_bounds, gdf.crs)
 
-    if not gdf.crs:
+
+def vector_bounds_in_wgs84(total_bounds, crs) -> dict:
+    """Project layer bounds to WGS 84 (EPSG:4326).
+
+    Args:
+        total_bounds (sequence): xmin, ymin, xmax, ymax in the CRS of the layer, or None.
+        crs (pyproj.CRS|str): The CRS of the layer.
+
+    Returns:
+        dict: Bounds with keys 'xmin', 'ymin', 'xmax', 'ymax'; empty if the layer has no extent or no CRS.
+    """
+    if total_bounds is None or not all(math.isfinite(value) for value in total_bounds):
+        return {}
+    xmin, ymin, xmax, ymax = total_bounds
+
+    if not crs:
         warnings.warn(
             "GeoDataFrame has an invalid or null CRS. Please set a valid CRS before proceeding.",
             UserWarning,
@@ -132,7 +146,7 @@ def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
         )
         return {}
 
-    bbox = gpd.GeoDataFrame({"geometry": [box(xmin, ymin, xmax, ymax)]}, crs=gdf.crs)
+    bbox = gpd.GeoDataFrame({"geometry": [box(xmin, ymin, xmax, ymax)]}, crs=crs)
     # Project to WGS 84
     bbox_wgs84 = bbox.to_crs(epsg=4326)
     projected_bounds = bbox_wgs84.total_bounds
