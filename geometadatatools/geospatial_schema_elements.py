@@ -1,12 +1,16 @@
+import math
 import warnings
 
-import fiona
 import geopandas as gpd
+import numpy as np
 import pygeohash
-from osgeo import gdal
+import rasterio
+from rasterio.errors import RasterioError
+from rasterio.warp import transform_bounds
 from shapely.geometry import box
 
-from .utils import catch_exceptions_as_warnings, get_coord_transformation_to_wgs84
+from .read_datafile import list_vector_layers, open_raster, vector_layer_info
+from .utils import catch_exceptions_as_warnings
 
 
 def geohash_calculator(bounding_box: dict[str, float]) -> str:
@@ -21,6 +25,8 @@ def geohash_calculator(bounding_box: dict[str, float]) -> str:
     """
     centroid_lat = (bounding_box["ymin"] + bounding_box["ymax"]) / 2
     centroid_lon = (bounding_box["xmin"] + bounding_box["xmax"]) / 2
+    if bounding_box["xmin"] > bounding_box["xmax"]:  # the box crosses the 180 degree meridian
+        centroid_lon += 180 if centroid_lon <= 0 else -180
     return pygeohash.encode(centroid_lat, centroid_lon)
 
 
@@ -36,16 +42,14 @@ def file_level_vector_bounding_box_in_wgs84(file_path: str) -> dict:
     # Initialize variables to store the overall bounding box
     overall_bounds = None
 
-    layers = fiona.listlayers(file_path)
+    layers = list_vector_layers(file_path)
     if not layers:
         return {}
 
     for layer in layers:
-        # Read the current layer as a GeoDataFrame
-        gdf = gpd.read_file(file_path, layer=layer)
-
-        # Get the bounding box for the current layer in WGS 84
-        layer_bounds = layer_level_vector_bounding_box_in_wgs84(gdf)
+        # The extent comes from a scan of the layer; the features are not loaded into memory
+        info = vector_layer_info(file_path, layer)
+        layer_bounds = vector_bounds_in_wgs84(info["total_bounds"], info["crs"])
         if len(layer_bounds) == 0:
             continue
 
@@ -65,6 +69,82 @@ def file_level_vector_bounding_box_in_wgs84(file_path: str) -> dict:
     return overall_bounds
 
 
+def get_bounding_box_from_raster_file_coords(
+    dataset: rasterio.DatasetReader, data_only: bool = False, band_index: int | None = None
+) -> dict:
+    """Get the bounding box of a raster dataset in its given coordinate system.
+
+    Args:
+        dataset (rasterio.DatasetReader): The open raster dataset.
+        data_only (bool): If True, compute the bounding box of valid (non-NaN/NoData) pixels only. If False, use the full extent of the dataset. Default is False.
+        band_index (int): The band index to consider for data-only bounding box calculation. Ignored if data_only is False.
+
+    Returns:
+        dict: A dictionary with keys 'minx', 'miny', 'maxx', 'maxy'.
+
+    Raises:
+        ValueError: If data_only is True and band_index is not provided.
+    """
+    if data_only and band_index is None:
+        raise ValueError("band_index must be provided when data_only is True.")
+
+    gt = dataset.transform
+    cols, rows = dataset.width, dataset.height
+
+    def pixel_to_map(px: int, py: int):
+        return gt.c + px * gt.a + py * gt.b, gt.f + px * gt.d + py * gt.e
+
+    if not data_only:
+        corners = [
+            pixel_to_map(0, 0),
+            pixel_to_map(cols, 0),
+            pixel_to_map(0, rows),
+            pixel_to_map(cols, rows),
+        ]
+    else:
+        arr = dataset.read(band_index)
+        nodata = dataset.nodatavals[band_index - 1]
+        mask = ~np.isnan(arr) if nodata is None else arr != nodata
+        ys, xs = np.where(mask)
+        if xs.size == 0 or ys.size == 0:
+            raise ValueError("No valid data found in raster.")
+        corners = [
+            pixel_to_map(int(xs.min()), int(ys.min())),
+            pixel_to_map(int(xs.max()), int(ys.min())),
+            pixel_to_map(int(xs.min()), int(ys.max())),
+            pixel_to_map(int(xs.max()), int(ys.max())),
+        ]
+
+    xs, ys = zip(*corners, strict=True)
+    return {"minx": min(xs), "maxx": max(xs), "miny": min(ys), "maxy": max(ys)}
+
+
+def transform_raster_coords_to_wgs84(dataset: rasterio.DatasetReader, coords: dict[str, float]) -> dict[str, float]:
+    """Transform raster coordinates to WGS 84.
+
+    If the area crosses the 180 degree meridian, minx (west) is greater than maxx (east).
+
+    Args:
+        dataset (rasterio.DatasetReader): The open raster dataset.
+        coords (dict): Dictionary with keys 'minx', 'miny', 'maxx', 'maxy' representing coordinates in the dataset's native CRS.
+
+    Returns:
+        dict: A dictionary with transformed coordinates in WGS 84 with keys 'minx', 'miny', 'maxx', 'maxy'. Empty if the
+            dataset has no CRS, or its CRS can't be converted to WGS 84.
+    """
+    if not dataset.crs:
+        return {}
+    try:
+        bounds = transform_bounds(
+            dataset.crs, "EPSG:4326", coords["minx"], coords["miny"], coords["maxx"], coords["maxy"]
+        )
+    except RasterioError:
+        return {}
+    if not all(math.isfinite(value) for value in bounds):
+        return {}
+    return dict(zip(["minx", "miny", "maxx", "maxy"], bounds, strict=True))
+
+
 def file_level_raster_bounding_box_in_wgs84(raster_file: str) -> dict:
     """Get the bounding box of a raster file projected into WGS 84 (EPSG:4326).
 
@@ -73,41 +153,12 @@ def file_level_raster_bounding_box_in_wgs84(raster_file: str) -> dict:
 
     Returns:
         dict: A dictionary containing the bounding box in WGS 84 with keys 'xmin', 'ymin', 'xmax', 'ymax'.
-
-    Raises:
-        ValueError: If the raster file cannot be opened.
     """
-    # Open the raster file
-    dataset = gdal.Open(raster_file)
-    if not dataset:
-        raise ValueError(f"Unable to open raster file: {raster_file}")
-
-    try:
-        # Get the geotransform and projection
-        geotransform = dataset.GetGeoTransform()
-        transform = get_coord_transformation_to_wgs84(dataset)
-    except RuntimeError:
+    with open_raster(raster_file) as dataset:
+        bounds = transform_raster_coords_to_wgs84(dataset, get_bounding_box_from_raster_file_coords(dataset))
+    if not bounds:
         return {}
-
-    # Get the raster bounds in the source CRS
-    x_min = geotransform[0]
-    y_max = geotransform[3]
-    x_max = x_min + geotransform[1] * dataset.RasterXSize
-    y_min = y_max + geotransform[5] * dataset.RasterYSize
-
-    # Transform the corners to WGS 84
-    lower_left = transform.TransformPoint(x_min, y_min)
-    upper_left = transform.TransformPoint(x_min, y_max)
-    lower_right = transform.TransformPoint(x_max, y_min)
-    upper_right = transform.TransformPoint(x_max, y_max)
-
-    # Calculate the bounding box in WGS 84
-    xmin = min(lower_left[0], upper_left[0], lower_right[0], upper_right[0])
-    ymin = min(lower_left[1], upper_left[1], lower_right[1], upper_right[1])
-    xmax = max(lower_left[0], upper_left[0], lower_right[0], upper_right[0])
-    ymax = max(lower_left[1], upper_left[1], lower_right[1], upper_right[1])
-
-    return {"xmin": xmin, "ymin": ymin, "xmax": xmax, "ymax": ymax}
+    return {"xmin": bounds["minx"], "ymin": bounds["miny"], "xmax": bounds["maxx"], "ymax": bounds["maxy"]}
 
 
 def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
@@ -121,10 +172,24 @@ def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
     """
     if not hasattr(gdf, "total_bounds") or gdf.total_bounds is None:
         return {}
-    # Get the bounding box
-    xmin, ymin, xmax, ymax = gdf.total_bounds
+    return vector_bounds_in_wgs84(gdf.total_bounds, gdf.crs)
 
-    if not gdf.crs:
+
+def vector_bounds_in_wgs84(total_bounds, crs) -> dict:
+    """Project layer bounds to WGS 84 (EPSG:4326).
+
+    Args:
+        total_bounds (sequence): xmin, ymin, xmax, ymax in the CRS of the layer, or None.
+        crs (pyproj.CRS|str): The CRS of the layer.
+
+    Returns:
+        dict: Bounds with keys 'xmin', 'ymin', 'xmax', 'ymax'; empty if the layer has no extent or no CRS.
+    """
+    if total_bounds is None or not all(math.isfinite(value) for value in total_bounds):
+        return {}
+    xmin, ymin, xmax, ymax = total_bounds
+
+    if not crs:
         warnings.warn(
             "GeoDataFrame has an invalid or null CRS. Please set a valid CRS before proceeding.",
             UserWarning,
@@ -132,7 +197,7 @@ def layer_level_vector_bounding_box_in_wgs84(gdf: gpd.GeoDataFrame) -> dict:
         )
         return {}
 
-    bbox = gpd.GeoDataFrame({"geometry": [box(xmin, ymin, xmax, ymax)]}, crs=gdf.crs)
+    bbox = gpd.GeoDataFrame({"geometry": [box(xmin, ymin, xmax, ymax)]}, crs=crs)
     # Project to WGS 84
     bbox_wgs84 = bbox.to_crs(epsg=4326)
     projected_bounds = bbox_wgs84.total_bounds
@@ -232,26 +297,3 @@ def layer_level_geographic_element_in_wgs84_from_gdf(gdf: gpd.GeoDataFrame) -> d
 #             geographic_elements.append(geographic_element)
 
 #     return geographic_elements
-
-
-# def make_geographic_elements_for_raster(dataset: gdal.Dataset) -> list[dict]:
-#     """
-#     Creates a GeographicElementItem for a raster dataset.
-
-#     Args:
-#         dataset (gdal.Dataset): The GDAL dataset.
-
-#     Returns:
-#         list: A list of dictionaries containing the GeographicElementItems.
-#     """
-#     geotransform = dataset.GetGeoTransform()
-#     width = dataset.RasterXSize
-#     height = dataset.RasterYSize
-#     min_x = geotransform[0]
-#     max_x = geotransform[0] + geotransform[1] * width
-#     min_y = geotransform[3] + geotransform[5] * height
-#     max_y = geotransform[3]
-
-#     # Create a polygon from the bounding box
-#     band_polygon = Polygon([(min_x, min_y), (max_x, min_y), (max_x, max_y), (min_x, max_y), (min_x, min_y)])
-#     return [make_geographic_element_item(band_polygon)]

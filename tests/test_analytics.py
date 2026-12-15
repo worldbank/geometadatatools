@@ -1,6 +1,5 @@
 import geopandas as gpd
 import pytest
-from osgeo import gdal
 
 from geometadatatools.analytics import (
     _is_categorical,
@@ -13,6 +12,7 @@ from geometadatatools.analytics import (
     get_raster_analytics,
     layer_stats,
 )
+from geometadatatools.read_datafile import open_raster
 
 
 def test_is_categorical():
@@ -47,7 +47,7 @@ def test_summarize_column():
 
 
 def test_band_stats():
-    dataset = gdal.Open("tests/sample_files/small_tiff_sample.tif")
+    dataset = open_raster("tests/sample_files/small_tiff_sample.tif")
     result = band_stats(dataset, 1)
     assert "summary_statistics" in result
 
@@ -78,7 +78,7 @@ def test_layer_stats():
     assert "rows" in result
     assert "columns" in result
 
-    dataset = gdal.Open("tests/sample_files/small_tiff_sample.tif")
+    dataset = open_raster("tests/sample_files/small_tiff_sample.tif")
     result = layer_stats(dataset, "raster")
     assert "rows" in result
     assert "columns" in result
@@ -88,7 +88,7 @@ def test_layer_stats():
 
 
 def test_file_level_raster_stats():
-    dataset = gdal.Open("tests/sample_files/small_tiff_sample.tif")
+    dataset = open_raster("tests/sample_files/small_tiff_sample.tif")
     result = file_level_raster_stats(dataset)
     assert "bands" in result
     assert "rows" in result
@@ -109,7 +109,7 @@ def test_get_gdf_analytics():
 
 
 def test_get_raster_analytics():
-    dataset = gdal.Open("tests/sample_files/small_tiff_sample.tif")
+    dataset = open_raster("tests/sample_files/small_tiff_sample.tif")
     result = get_raster_analytics(dataset, 1)
     assert "feature_statistics" in result
 
