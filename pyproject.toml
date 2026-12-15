@@ -1,8 +1,14 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
 [project]
 name = "geometadatatools"
-version = "0.5.1"
+version = "0.6.0"
 description = "Lightweight tools to extract, analyze, and visualize metadata from raster and vector geospatial datasets."
 readme = "README.md"
+license = "MIT AND LicenseRef-WB-IGO-Rider"
+license-files = ["LICENSE", "WB-IGO-RIDER.md"]
 keywords = ["geospatial","gis","raster","vector","metadata","geodata"]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -17,6 +23,17 @@ dependencies = [
     "pyogrio>=0.12.0",
     "rasterio>=1.4.0,<2",
 ]
+
+[project.scripts]
+geometadatatools = "geometadatatools.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/worldbank/geometadatatools"
+Issues = "https://github.com/worldbank/geometadatatools/issues"
+
+[tool.hatch.build.targets.sdist]
+# Without the sample files and THIRD_PARTY_LICENSES.md (11 MB); the package doesn't include third-party code
+only-include = ["geometadatatools", "tests/test_extract.py"]
 
 [dependency-groups]
 dev = [

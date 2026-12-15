@@ -569,8 +569,8 @@ wheels = [
 
 [[package]]
 name = "geometadatatools"
-version = "0.5.1"
-source = { virtual = "." }
+version = "0.6.0"
+source = { editable = "." }
 dependencies = [
     { name = "geopandas" },
     { name = "matplotlib" },
