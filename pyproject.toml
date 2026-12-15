@@ -16,7 +16,7 @@ classifiers = [
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "geopandas>=1.0.1",
+    "geopandas>=1.1.2",
     "matplotlib>3.10",
     "pydantic>=2.11.3",
     "pygeohash>=3.0.1",
@@ -39,7 +39,7 @@ only-include = ["geometadatatools", "tests/test_extract.py"]
 dev = [
     "detect-secrets>=1.5.0",
     "jupyter>=1.1.1",
-    "pip-licenses>=5.5.0",
+    "pip-licenses>=5.5.0,<6",  # version 6 leaves out the license text
     "pre-commit>=4.2.0",
     "pytest>=8.3.5",
     "ruff>=0.11.3",
@@ -67,3 +67,7 @@ skip-magic-trailing-comma = false
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
+
+[tool.uv]
+# For development only: the fixed versions of some development tools need at least Python 3.11.5
+environments = ["python_full_version >= '3.11.5'"]
